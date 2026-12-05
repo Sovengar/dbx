@@ -163,9 +163,39 @@ make run
 # Test
 make test
 
-# Lint
+# Lint + vulnerability scan
 make lint
+make vulncheck
 
+# The CI commit stage, locally, before you push
+make pre-push
+
+# Acceptance smoke on the built binary
+# (DBX_SMOKE_DSN set = it also runs real SQL against that server)
+make smoke
+
+# Wire the versioned hooks into this clone (once per machine)
+make init
+```
+
+### Pipeline
+
+One workflow for every commit. `.github/workflows/ci.yml` runs on every branch
+push and every PR: `Lint` (gofmt + golangci-lint + govulncheck), `Test` (build the
+artifact, the whole suite with `-race`, the acceptance smoke on that artifact,
+100% coverage of the touched lines, then the cross-compiled release set uploaded
+as `dbx-dist`), and `Mutation` on non-draft PRs. There is no second "fast"
+workflow, so a push to a branch without a PR gets the same signal as a push to
+`main`.
+
+`.github/workflows/release.yml` publishes on a `v*` tag and never rebuilds: it
+downloads the `dbx-dist` artifact of the CI run that passed on the tagged commit,
+verifies its checksums and attaches the archives plus `checksums.txt`.
+
+Wait for the remote verdict with a command that exits:
+
+```bash
+make watch-ci ARGS=42        # 0 green, 1 red, 2 could not watch
 ```
 
 ### Server-enforced READ ONLY verification

@@ -142,7 +142,7 @@ print(f"**Diff vs {base}: "
          if diff_total else "no .go lines touched**") + "")
 print()
 
-# The floor's red has to be actionable: name the blocks that are still uncovered. A single
+# The red has to be actionable: name the blocks that are still uncovered. A single
 # number is a red nobody can act on, and this is the list that says which test to write.
 project_uncovered = sorted(
     f"{f}:{sl}-{el}"
@@ -175,46 +175,25 @@ if uncovered:
     print("</details>")
     print()
 
-# Two different gates, hence two different numbers: the DIFF at 100% (whoever touches the code has to test it, old uncovered lines cannot block a PR) and the TOTAL with a floor (the diff only looks at what is new, so a PR can add untested code to an already covered file without the diff noticing, and the floor is what keeps the whole from degrading, being able to only go up).
-# The floor lives in a repo file and not in the workflow: if it is an exception it gets a name, is committed and shows up in the diff; here the floor is only BOUGHT (the total never drops below it) and a higher total WARNS, so raising it stays a decision.
+# ONE gate: the DIFF at 100%. Whoever touches a line tests that line, and old
+# uncovered lines cannot block a PR.
+#
+# There is no project-total floor on purpose. A total is a number nobody can move
+# locally in a useful way (three tested lines take you to 99.9%, a hundred untested
+# lines drop you to 97%), so a floor on it either sits stale until it fails a green
+# tree, or it drags the whole team into recomputing a baseline it never asked for.
+# The total is still PRINTED, as information, never as a verdict.
 diff_pct = 100.0 * diff_cov / diff_total if diff_total else 100.0
 failures = []
 
 if diff_pct < min_pct:
     failures.append(f"the diff stops at {diff_pct:.2f}%, below the requested {min_pct:.0f}%")
 
-baseline_file = "scripts/coverage-floor"
-floor = None
-if os.path.exists(baseline_file):
-    # The floor file carries an explanatory comment on top, so the number is the LAST non-empty non-comment line; reading the first word would give "#".
-    with open(baseline_file) as fh:
-        for l in fh:
-            l = l.strip()
-            if l and not l.startswith("#"):
-                floor = float(l)
-                break
-    if floor is None:
-        print(f"diff-coverage: {baseline_file} has no number", file=sys.stderr)
-        sys.exit(2)
-    # The comparison uses the SAME precision the floor is printed with and the total is printed with: comparing the raw float against a two-decimal floor fails the gate over 0.001 (with 1929/1960 the total is 98.11800610376399, prints as "98.12" against a "98.12" floor, and 98.118 < 98.12); the floor is a number you read, not a float.
-    if round(pct, 2) < round(floor, 2):
-        failures.append(f"the total drops to {pct:.2f}%, below the floor of {floor:.2f}% "
-                      f"(raise the tests, do not lower the floor; if the floor is wrong, "
-                      f"fix scripts/coverage-floor in the SAME commit)")
-    elif round(pct, 2) > round(floor, 2):
-        print(f"warning: the total is {pct:.2f}% and the floor is {floor:.2f}%. "
-              f"Raise scripts/coverage-floor to {pct:.2f} in this commit so "
-              f"the ratchet does not go stale.", file=sys.stderr)
-else:
-    print(f"warning: {baseline_file} is missing; the total floor is not checked",
-          file=sys.stderr)
-
 for f in failures:
     print(f"diff-coverage: {f}", file=sys.stderr)
 
 if failures:
-    print(f"diff: {diff_pct:.2f}% (minimum {min_pct:.0f}%) · "
-          f"total: {pct:.2f}% (floor {floor if floor is not None else 'none'})")
+    print(f"diff: {diff_pct:.2f}% (minimum {min_pct:.0f}%) / total: {pct:.2f}%")
     sys.exit(1)
 print(f"diff-coverage: ok (diff {diff_pct:.2f}%, total {pct:.2f}%)")
 PY

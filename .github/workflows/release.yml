@@ -1,0 +1,106 @@
+name: Release
+
+# The CD half of the pipeline. A tag is the only way to publish, and NOTHING is
+# rebuilt here: the job downloads the `dbx-dist` artifact of the CI run that passed
+# on the tagged commit, checks its checksums, and publishes those bytes. What ships
+# is what the gate tested.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to release (must already be pushed)
+        required: true
+
+# Least privilege by default; only the Release job writes, and only a release.
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  Release:
+    name: Release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history: the tag must be proven reachable from the default branch.
+          fetch-depth: 0
+
+      # A tag on an unmerged commit would publish code that never passed the gate.
+      - name: Tag is on the default branch
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "${{ github.event.repository.default_branch }}"
+          if ! git merge-base --is-ancestor "refs/tags/$TAG" FETCH_HEAD; then
+            echo "::error::$TAG is not reachable from ${{ github.event.repository.default_branch }}; refusing to publish"
+            exit 1
+          fi
+
+      # Promotion, not rebuild: locate the successful CI run of this exact commit
+      # and pull its artifact. No successful run means nothing was ever tested,
+      # which is a red and not a fallback to compiling here.
+      - name: Fetch the artifact CI tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          commit="$(git rev-parse "refs/tags/$TAG^{commit}")"
+          echo "tagged commit: $commit"
+          run_id="$(gh run list --workflow ci.yml --commit "$commit" --limit 50 \
+            --json databaseId,conclusion \
+            --jq '[.[] | select(.conclusion == "success")][0].databaseId')"
+          if [ -z "$run_id" ] || [ "$run_id" = "null" ]; then
+            echo "::error::no successful CI run for $commit; refusing to publish an artifact that never passed the gate"
+            exit 1
+          fi
+          echo "downloading dbx-dist from run $run_id"
+          gh run download "$run_id" --name dbx-dist --dir dist
+          ls -l dist
+          cd dist && sha256sum -c checksums.txt
+
+      # Versioned names around the SAME bytes: the archive holds the tested binary,
+      # renamed to `dbx` so a user unpacks a program and not a target triple.
+      - name: Package
+        run: |
+          set -euo pipefail
+          cd dist
+          for f in dbx_linux_amd64 dbx_linux_arm64 dbx_darwin_amd64 dbx_darwin_arm64; do
+            [ -f "$f" ] || { echo "::error::the artifact is missing $f"; exit 1; }
+            target="${f#dbx_}"
+            os="${target%%_*}"
+            arch="${target##*_}"
+            stage="$(mktemp -d)"
+            cp "$f" "$stage/dbx"
+            chmod +x "$stage/dbx"
+            tar -czf "dbx_${TAG}_${os}_${arch}.tar.gz" -C "$stage" dbx
+            rm -rf "$stage"
+          done
+          sha256sum ./*.tar.gz > checksums.txt
+          cat checksums.txt
+
+      # Refuses to overwrite: a published version is immutable.
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::release $TAG already exists; published versions are immutable"
+            exit 1
+          fi
+          gh release create "$TAG" dist/*.tar.gz dist/checksums.txt \
+            --title "$TAG" \
+            --generate-notes \
+            --verify-tag

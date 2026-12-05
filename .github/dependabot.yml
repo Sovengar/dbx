@@ -8,3 +8,16 @@ updates:
     labels:
       - dependencies
       - ci
+  # The Go module graph, patched weekly. A PR that only moves go.mod/go.sum still
+  # runs the whole gate, and the Lint job's govulncheck is what makes a vulnerable
+  # dependency red instead of merely published.
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+    groups:
+      go-dependencies:
+        patterns:
+          - '*'
