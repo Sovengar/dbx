@@ -3,7 +3,7 @@
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
 LDFLAGS := -ldflags "-X main.Version=$(VERSION)"
 INSTALL_DIR := $(HOME)/.local/bin
-GOLANGCI_LINT_VERSION := v2.13.2
+GOLANGCI_LINT_VERSION := v2.15.0
 # Pinned like the linter: the scan must be the same command in CI and locally.
 GOVULNCHECK_VERSION := v1.10.0
 MUTATE_BASE ?= main
