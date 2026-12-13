@@ -125,7 +125,7 @@ func (p *Picker) View() string {
 	}
 
 	if len(p.projects) == 0 {
-		return p.centerText(p.styles.TextMuted.Render("No .dbx.toml files found in ~/dev"))
+		return p.centerText(p.styles.TextMuted.Render("No .dbx.toml projects in ~/dev and no [[connections]] in config.toml"))
 	}
 
 	var s strings.Builder
@@ -164,6 +164,15 @@ func (p *Picker) View() string {
 			statusTag = lipgloss.NewStyle().
 				Foreground(p.styles.TextMuted.GetForeground()).
 				Render(" [off]")
+		}
+
+		// A global connection and a project look identical otherwise, and the
+		// difference matters: one is toggled and exported relative to the config
+		// file, the other relative to a project directory.
+		if proj.Origin == config.OriginGlobal {
+			statusTag += lipgloss.NewStyle().
+				Foreground(p.styles.TextMuted.GetForeground()).
+				Render(" [config]")
 		}
 
 		name := lipgloss.NewStyle().

@@ -140,14 +140,15 @@ func Load() (*Config, error) {
 	v := viper.New()
 	setDefaults(v)
 
-	configDir, err := os.UserConfigDir()
-	if err == nil {
-		configPath := filepath.Join(configDir, "dbx")
+	// FilePath is the one place the location is computed, so the TUI's global
+	// connections and the config this function loads can never disagree about
+	// which file they mean.
+	if cfgFile := FilePath(); cfgFile != "" {
+		configPath := filepath.Dir(cfgFile)
 		v.SetConfigName("config")
 		v.SetConfigType("toml")
 		v.AddConfigPath(configPath)
 
-		cfgFile := filepath.Join(configPath, "config.toml")
 		if _, err := os.Stat(cfgFile); os.IsNotExist(err) {
 			_ = os.MkdirAll(configPath, 0o755)
 			_ = v.WriteConfigAs(cfgFile)
