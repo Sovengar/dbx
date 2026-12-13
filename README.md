@@ -38,7 +38,8 @@ gh release download buble/dbx
 # Launch the TUI — the connection is chosen from the picker
 dbx
 
-# The picker lists the projects found by scanning ~/dev for .dbx.toml
+# The picker lists the .dbx.toml projects under ~/dev AND the [[connections]]
+# of ~/.config/dbx/config.toml (tagged [config])
 
 # Query mode (no TUI)
 dbx query "SELECT * FROM users LIMIT 10" --json

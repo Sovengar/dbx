@@ -38,8 +38,9 @@ Override any default keybind, keyed by **action ID**:
 
 ### `connections`
 
-An **array of tables**. Used by the CLI (`-c/--connection`) and the project
-scanner.
+An **array of tables**. Used by the CLI (`-c/--connection`) and listed by the
+TUI connection picker, tagged `[config]`. Entries with no resolvable DSN are
+skipped by the picker.
 
 ```toml
 [[connections]]
@@ -59,6 +60,17 @@ read_only = true
 ```
 
 `url` (full DSN) takes precedence over the individual `host`/`port`/… fields.
+`password_env` names an environment variable whose value is inserted into the
+DSN when the DSN does not already carry a password.
+
+**The TUI reads both files.** The connection picker lists these `[[connections]]`
+entries next to the `.dbx.toml` projects found under `~/dev`. The two shapes are
+different and are not interchangeable: the global file uses an array of tables
+with `url` or `host`+`port`+`database`, while a project file uses
+`[connections.<name>]` with `driver` and `dsn`. Global entries are shown with a
+`[config]` tag and the config directory in place of a project path, and their
+active/inactive state is stored per connection name — switching one off leaves
+the others on.
 
 ### `ai`
 

@@ -18,7 +18,9 @@ explain behavior; custom overrides are covered in Part 3.
 
 Every command resolves its target connection the same way: a `.dbx.toml` in the
 current working directory takes precedence; otherwise a connection name or the
-global config is used. `-c/--connection` forces a specific one. Commands that
+global config (`~/.config/dbx/config.toml`, `[[connections]]`) is used.
+`-c/--connection` forces a specific one. The TUI picker reads the same two
+sources, not just the `.dbx.toml` projects. Commands that
 return data accept `-j/--json` for machine consumption.
 
 A project connection can set `ssh_tunnel = "bastion"`. dbx invokes OpenSSH for
@@ -145,13 +147,21 @@ there is no navigation history and no table is selected.
 
 Purpose: choose which project/connection to open.
 
-Shown on startup, via `c`, or after `esc` from an error/loading state. Lists the
-`.dbx.toml` projects found by scanning `~/dev`, each with its driver:port and
-config path, plus an `[off]` tag for inactive ones. `space` toggles
-active/inactive (persisted immediately) and `enter` connects — only for active
-projects; pressing it on an inactive one does nothing. `j`/`k` move, `q` quits.
-Startup auto-connects when exactly one active project exists and there are no
-inactive ones.
+Shown on startup, via `c`, or after `esc` from an error/loading state. Lists
+**both sources** of connections, as one flat list:
+
+- the `.dbx.toml` projects found by scanning `~/dev`, shown with their project
+  path;
+- every usable `[[connections]]` entry of the global
+  `~/.config/dbx/config.toml`, tagged `[config]` and shown with the config
+  directory. An entry whose DSN cannot be resolved is skipped.
+
+Each row carries its driver:port. An `[off]` tag marks an inactive entry;
+active/inactive is persisted per entry, so toggling one global connection does
+not affect the others. `space` toggles (persisted immediately) and `enter`
+connects — only for active entries; pressing it on an inactive one does nothing.
+`j`/`k` move, `q` quits. Startup auto-connects when exactly one active entry
+exists and there are no inactive ones.
 
 ### Explorer
 
@@ -422,7 +432,8 @@ They are documented as prose in the help overlay:
   database; cancel to discard.
 - **Help modal** — scroll through the overlay; close it when done.
 - **Query browser** — navigate and manage history/favorites entries.
-- **Connection picker** — navigate projects and toggle their active state.
+- **Connection picker** — navigate projects and global connections, and toggle
+  their active state.
 
 ### Mouse
 

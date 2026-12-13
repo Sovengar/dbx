@@ -22,6 +22,10 @@ type FoundProject struct {
 	Path       string
 	Connection ProjectConnection
 	Active     bool
+	// Origin is OriginProject for a scanned .dbx.toml and OriginGlobal for an
+	// entry of the global config's [[connections]]. The zero value reads as a
+	// project, which is what every pre-existing caller means.
+	Origin string
 }
 
 func LoadProjectConfig(path string) (*ProjectConfig, error) {

@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -172,61 +171,6 @@ func connectConfigured(ctx context.Context, dsn, sshTarget string) (postgres.Con
 // It is separated from getConnection because it is the part with a real decision
 // in it — which config entry, and how a URL-less entry is turned into a URL — and
 // that decision is worth testing without a database or a config file on disk.
-//
-// passwordEnv returns the password named by a connection's `password_env`, or "" when
-// there is none. It exists because that knob was declared, given no default and read by
-// nothing at all: the documented way to keep a password out of config.toml did nothing,
-// and a user who set it and dropped the password from the URL simply failed to connect
-// with nothing saying the knob was unsupported. The sibling mechanism already worked —
-// project .dbx.toml files expand `${env:NAME}` in their DSN — so this is the global
-// config learning the convention the project files already had.
-func passwordEnv(conn *config.ConnectionConfig) string {
-	if conn.PasswordEnv == "" {
-		return ""
-	}
-	return os.Getenv(conn.PasswordEnv)
-}
-
-// dsnWithPassword puts a password into a DSN that has no password in it.
-//
-// A DSN that ALREADY carries a password is left alone: the file is the more explicit
-// statement, and overwriting it would make `password_env` silently discard what the user
-// wrote. Every form is handled — url form and keyword form, with or without a port —
-// because the DSN in the file is whichever of them the user happened to write, and
-// "does this DSN have a password" has more than one answer if you only check for '@'.
-func dsnWithPassword(dsn, password string) string {
-	if password == "" || dsn == "" {
-		return dsn
-	}
-	at := strings.LastIndex(dsn, "@")
-	if at < 0 {
-		// No credentials section at all: postgres://host/db. Splice one in
-		// before the host, which is where a userinfo goes.
-		if i := strings.Index(dsn, "://"); i >= 0 {
-			return dsn[:i+3] + ":" + password + "@" + dsn[i+3:]
-		}
-		return dsn
-	}
-
-	creds := dsn[:at]
-	scheme := ""
-	if i := strings.Index(creds, "://"); i >= 0 {
-		scheme = creds[:i+3]
-		creds = creds[i+3:]
-	}
-	if strings.Contains(creds, ":") {
-		// Already has user:password.
-		return dsn
-	}
-	return scheme + creds + ":" + password + dsn[at:]
-}
-
-// dsnFor picks the DSN for a named connection, or for the first one when no name
-// was given.
-//
-// It is separated from getConnection because it is the part with a real decision
-// in it — which config entry, and how a URL-less entry is turned into a URL — and
-// that decision is worth testing without a database or a config file on disk.
 func dsnFor(connName string, cfg *config.Config) (string, error) {
 	var connCfg *config.ConnectionConfig
 	for _, c := range cfg.Connections {
@@ -240,18 +184,7 @@ func dsnFor(connName string, cfg *config.Config) (string, error) {
 		return "", fmt.Errorf("connection not found: %s (no .dbx.toml in current directory)", connName)
 	}
 
-	password := passwordEnv(connCfg)
-
-	if connCfg.URL != "" {
-		return dsnWithPassword(connCfg.URL, password), nil
-	}
-	dsn := fmt.Sprintf("postgres://%s@%s:%d/%s",
-		connCfg.User,
-		connCfg.Host,
-		connCfg.Port,
-		connCfg.Database,
-	)
-	return dsnWithPassword(dsn, password), nil
+	return connCfg.DSN()
 }
 
 // findLocalDSN returns the DSN of the named connection in the .dbx.toml of the working

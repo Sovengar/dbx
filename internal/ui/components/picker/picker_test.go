@@ -642,6 +642,41 @@ func TestView_EachRowShowsItsPartsInOrder(t *testing.T) {
 	}
 }
 
+// Scenario: Una conexión de la config global se distingue de un proyecto.
+//
+// Both are rows in the same list, and the difference is real: one belongs to a
+// project directory and the other to ~/.config/dbx. The tag is how the user knows
+// which is which, and it has to survive the entry being switched off.
+func TestView_GlobalEntriesCarryAConfigTag(t *testing.T) {
+	p := newPickerForTest()
+	p.SetWidth(120)
+	p.SetProjects([]config.FoundProject{
+		project("alpha", "/home/u/alpha", "postgres", "postgres://u:p@h:5432/db", true),
+		{
+			Name:       "staging",
+			Path:       "/home/u/.config/dbx",
+			Origin:     config.OriginGlobal,
+			Active:     false,
+			Connection: config.ProjectConnection{Driver: "postgres", DSN: "postgres://u:p@h:5432/stg"},
+		},
+	})
+
+	got := rows(ansi.Strip(p.View()))
+	if len(got) != 2 {
+		t.Fatalf("the view has %d rows, want 2: %q", len(got), got)
+	}
+
+	if strings.Contains(got[0], "[config]") {
+		t.Errorf("a project row carries the config tag: %q", got[0])
+	}
+	if !strings.Contains(got[1], "[config]") {
+		t.Errorf("a global row has no config tag: %q", got[1])
+	}
+	if !strings.Contains(got[1], "[off]") {
+		t.Errorf("a global row lost its off tag: %q", got[1])
+	}
+}
+
 // Scenario: El estado de la vista decide qué se ve, y escanear gana.
 //
 // There are three screens and they are checked in one order, which is the order
@@ -677,8 +712,12 @@ func TestView_TheScreenIsChosenInOrder(t *testing.T) {
 		p := newPickerForTest()
 		p.SetWidth(60)
 		got := ansi.Strip(p.View())
-		if !strings.Contains(got, "No .dbx.toml files found") {
-			t.Errorf("with no projects the view is %q, want the empty-list text", got)
+		// Both sources are named: an empty picker is the only place the user is
+		// told that config.toml counts too.
+		for _, want := range []string{"No .dbx.toml projects", "[[connections]]"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("with no projects the view is %q, want it to contain %q", got, want)
+			}
 		}
 	})
 
@@ -704,7 +743,7 @@ func TestView_TheScreenIsChosenInOrder(t *testing.T) {
 		if !strings.Contains(got, "boom") {
 			t.Errorf("an error with no projects shows %q, want the error", got)
 		}
-		if strings.Contains(got, "No .dbx.toml files found") {
+		if strings.Contains(got, "No .dbx.toml projects") {
 			t.Errorf("an error with no projects also shows the empty-list text: %q", got)
 		}
 	})

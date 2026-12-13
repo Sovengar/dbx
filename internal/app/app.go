@@ -303,14 +303,29 @@ func (m Model) Init() tea.Cmd {
 
 func (m Model) scanProjects() tea.Cmd {
 	return func() tea.Msg {
-		homeDir, _ := config.GetHomeDir()
-		rootDir := homeDir + "/dev"
-
-		scanner := config.NewScanner(rootDir)
-		projects := scanner.Scan()
-
-		return projectsScannedMsg{projects: projects}
+		return projectsScannedMsg{projects: m.scanProjectList()}
 	}
+}
+
+// scanProjectList gathers the two sources the picker lists: the .dbx.toml files
+// under ~/dev and the [[connections]] of the global config.
+//
+// Both become the same FoundProject, so the picker, the toggle and the export path
+// need no second code path; what differs is origin, the [config] tag and the state
+// key. A nil config (a test model, or a config that failed to load) simply has no
+// global entries rather than a panic.
+func (m Model) scanProjectList() []config.FoundProject {
+	homeDir, _ := config.GetHomeDir()
+	rootDir := homeDir + "/dev"
+
+	scanner := config.NewScanner(rootDir)
+	projects := scanner.Scan()
+
+	if m.config != nil {
+		projects = append(projects, config.GlobalProjects(m.config.Connections, config.FilePath())...)
+	}
+
+	return projects
 }
 
 type projectsScannedMsg struct {
@@ -1456,7 +1471,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case projectsScannedMsg:
 		if len(msg.projects) == 0 {
 			m.state = StateError
-			m.err = fmt.Errorf("no .dbx.toml files found in ~/dev")
+			m.err = fmt.Errorf("no .dbx.toml projects in ~/dev and no [[connections]] in config.toml")
 			return m, nil
 		}
 		// Count active projects
@@ -2061,10 +2076,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Persist the active/inactive state
 		state, err := config.LoadProjectState()
 		if err == nil {
+			// StateKey, not Path: global connections share the config
+			// directory, so the path alone would toggle all of them at once.
 			if msg.Active {
-				state.SetActive(msg.Project.Path)
+				state.SetActive(msg.Project.StateKey())
 			} else {
-				state.SetInactive(msg.Project.Path)
+				state.SetInactive(msg.Project.StateKey())
 			}
 			_ = state.Save()
 		}

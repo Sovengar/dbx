@@ -20,6 +20,22 @@ Load for dbx queries, connections, schema export, replay, TUI use, or configurat
 3. Verify changes with a read query when writes are authorized.
 4. Report database, command, result, and warnings.
 
+## Connections
+
+The TUI picker lists TWO sources as one flat list, and their shapes differ:
+
+- **Project config** — `.dbx.toml` files found under `~/dev`. Shape:
+  `[connections.<name>]` with `driver` and `dsn` (plus optional `ssh_tunnel`).
+- **Global config** — `~/.config/dbx/config.toml`, array of tables
+  `[[connections]]` with `url` or `host`+`port`+`database`+`user`,
+  `provider` (default `postgres`), `password_env`, `read_only`. Rows are tagged
+  `[config]` and entries with no usable DSN are skipped.
+
+Active/inactive is persisted per entry; a global entry is keyed by its name, not
+by the config directory it shares with its siblings, so toggling one leaves the
+others alone. The CLI (`-c/--connection`) resolves a `.dbx.toml` in the current
+directory first, then the global config.
+
 ## Operation Guide
 
 Use the TUI for interactive investigation. Use the CLI and JSON output for automation, schema export, or session replay. Keep a query read-only until the user authorizes a write.

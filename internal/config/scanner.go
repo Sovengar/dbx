@@ -37,7 +37,7 @@ func (s *Scanner) Scan() []FoundProject {
 	projects = dedupeProjects(projects, s.RootDir)
 
 	for i := range projects {
-		projects[i].Active = state.IsActive(projects[i].Path)
+		projects[i].Active = state.IsActive(projects[i].StateKey())
 	}
 
 	// Stable output order: the picker respects the slice order, so a
@@ -145,6 +145,7 @@ func (s *Scanner) loadProject(path string) (*FoundProject, error) {
 		Name:       name,
 		Path:       filepath.Dir(path),
 		Connection: cfg.Connections[name],
+		Origin:     OriginProject,
 	}, nil
 }
 
