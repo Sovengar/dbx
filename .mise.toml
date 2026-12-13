@@ -5,4 +5,4 @@
 # toolchain explicit and reproducible per repo. The Makefiles resolve it with
 # `mise which go`, so it holds even when mise's shims are not first in PATH.
 [tools]
-go = "1.27.4"
+go = "1.27.5"
